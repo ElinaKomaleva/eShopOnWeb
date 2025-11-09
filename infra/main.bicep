@@ -20,12 +20,10 @@ param secondaryLocation string = 'eastus'
 param resourceGroupName string = ''
 param webServiceName string = 'ek-cloudx-associate-shop'
 param appServicePlanName string = ''
-param secondaryAppServicePlanName string = ''
 param slotName string = 'test'
 
 var abbrs = loadJsonContent('./abbreviations.json')
 var resourceTokenPrimary = toLower(uniqueString(subscription().id, environmentName, primaryLocation))
-var resourceTokenSecondary = toLower(uniqueString(subscription().id, environmentName, secondaryLocation))
 var tags = { 'azd-env-name': environmentName }
 
 // Organize resources in a resource group
@@ -33,6 +31,18 @@ resource rg 'Microsoft.Resources/resourceGroups@2021-04-01' = {
   name: !empty(resourceGroupName) ? resourceGroupName : '${abbrs.resourcesResourceGroups}${environmentName}'
   location: primaryLocation
   tags: tags
+}
+
+// Create Application Insights for monitoring
+module appInsights './core/monitoring/appinsights.bicep' = {
+  name: 'appInsights'
+  scope: rg
+  params: {
+    type: 'api'
+    name: '${abbrs.insightsComponents}${toLower(uniqueString(subscription().id, environmentName, primaryLocation))}'
+    location: primaryLocation
+    tags: union(tags, { 'azd-service-name': 'application-insights' })
+  }
 }
 
 // Public API
@@ -48,84 +58,9 @@ module publicApi './core/host/appservice.bicep' = {
     tags: union(tags, { 'azd-service-name': 'public-api' })
     appSettings: {
       BaseUrls__WebBase: 'https://${webServiceName}-${environmentName}.trafficmanager.net'
+      APPLICATIONINSIGHTS_CONNECTION_STRING: appInsights.outputs.connectionString
     }
     allowedOrigins: ['https://${webServiceName}-${environmentName}.trafficmanager.net']
-  }
-}
-
-// Public API scale rule
-module publicApiAutoscale './core/host/scaleoncpu.bicep' = {
-  name: 'scale-rule'
-  scope: rg
-  params: {
-    name: '${webServiceName}-api-autoscale-rule-${environmentName}'
-    location: primaryLocation
-    tags: tags
-    targetResourceUri: publicApiPlan.outputs.id
-  }
-}
-
-// Web (primary)
-module webPrimary './core/host/appservice.bicep' = {
-  name: 'web-primary'
-  scope: rg
-  params: {
-    name: !empty(webServiceName) ? '${webServiceName}-${primaryLocation}' : '${abbrs.webSitesAppService}web-${resourceTokenPrimary}'
-    location: primaryLocation
-    appServicePlanId: appServicePlanPrimary.outputs.id
-    runtimeName: 'dotnetcore'
-    runtimeVersion: '9.0'
-    tags: union(tags, { 'azd-service-name': 'web-primary' })
-    appSettings: {
-      BaseUrls__ApiBase: '${publicApi.outputs.uri}/api/'
-    }
-    enableSlot: true
-    slotName: slotName
-  }
-}
-
-// Web (secondary)
-module webSecondary './core/host/appservice.bicep' = {
-  name: 'web-secondary'
-  scope: rg
-  params: {
-    name: !empty(webServiceName) ? '${webServiceName}-${secondaryLocation}' : '${abbrs.webSitesAppService}web-${resourceTokenSecondary}'
-    location: secondaryLocation
-    appServicePlanId: appServicePlanSecondary.outputs.id
-    runtimeName: 'dotnetcore'
-    runtimeVersion: '9.0'
-    tags: union(tags, { 'azd-service-name': 'web-secondary' })
-    appSettings: {
-      BaseUrls__ApiBase: '${publicApi.outputs.uri}/api/'
-    }
-  }
-}
-
-// Create an App Service Plan to group applications under the same payment plan and SKU (primary)
-module appServicePlanPrimary './core/host/appserviceplan.bicep' = {
-  name: 'appserviceplan-primary'
-  scope: rg
-  params: {
-    name: !empty(appServicePlanName) ? appServicePlanName : '${abbrs.webServerFarms}${resourceTokenPrimary}'
-    location: primaryLocation
-    tags: tags
-    sku: { 
-        name: 'S1'
-    }
-  }
-}
-
-// Secondary App Service Plan in the secondary location
-module appServicePlanSecondary './core/host/appserviceplan.bicep' = {
-  name: 'appserviceplan-secondary'
-  scope: rg
-  params: {
-    name: !empty(secondaryAppServicePlanName) ? secondaryAppServicePlanName : '${abbrs.webServerFarms}${resourceTokenSecondary}'
-    location: secondaryLocation
-    tags: tags
-    sku: {
-      name: 'B1'
-    }
   }
 }
 
@@ -138,22 +73,7 @@ module publicApiPlan './core/host/appserviceplan.bicep' = {
     location: primaryLocation
     tags: tags
     sku: { 
-        name: 'S1'
+        name: 'B1'
     }
   }
 }
-
-// Traffic Manager deployed as a module at resource-group scope
-module trafficManager './core/network/trafficManager.bicep' = {
-  name: 'traffic-manager'
-  scope: rg
-  params: {
-    profileName: 'tm-${webServiceName}-${environmentName}'
-    relativeName: '${webServiceName}-${environmentName}'
-    tags: tags
-    primaryId: webPrimary.outputs.id
-    secondaryId: webSecondary.outputs.id
-  }
-}
-
-output appUrl string = 'http://${trafficManager.outputs.relativeName}.trafficmanager.net'

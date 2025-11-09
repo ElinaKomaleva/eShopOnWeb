@@ -7,14 +7,14 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.eShopWeb.ApplicationCore.Entities;
 using Microsoft.eShopWeb.ApplicationCore.Interfaces;
 using Microsoft.eShopWeb.ApplicationCore.Specifications;
+using Microsoft.Extensions.Logging;
 
 namespace Microsoft.eShopWeb.PublicApi.CatalogItemEndpoints;
 
 /// <summary>
 /// List Catalog Items (paged)
 /// </summary>
-public class CatalogItemListPagedEndpoint(IRepository<CatalogItem> itemRepository, IUriComposer uriComposer,
-        AutoMapper.IMapper mapper)
+public class CatalogItemListPagedEndpoint(ILogger<CatalogItemListPagedEndpoint> logger, IRepository<CatalogItem> itemRepository, IUriComposer uriComposer, AutoMapper.IMapper mapper)
     : Endpoint<ListPagedCatalogItemRequest, ListPagedCatalogItemResponse>
 {
     public override void Configure()
@@ -42,6 +42,8 @@ public class CatalogItemListPagedEndpoint(IRepository<CatalogItem> itemRepositor
             typeId: request.CatalogTypeId);
 
         var items = await itemRepository.ListAsync(pagedSpec, ct);
+
+        logger.LogInformation($"Retrieved {items.Count} items out of {totalItems} total items");
 
         response.CatalogItems.AddRange(items.Select(mapper.Map<CatalogItemDto>));
         foreach (CatalogItemDto item in response.CatalogItems)

@@ -2,14 +2,6 @@
 
 name: eShopOnWeb
 services:
-  web-primary:
-    project: ./src/Web
-    language: csharp
-    host: appservice
-  web-secondary:
-    project: ./src/Web
-    language: csharp
-    host: appservice
   public-api:
     project: ./src/PublicApi
     language: csharp
