@@ -28,6 +28,8 @@ public class CatalogItemListPagedEndpoint(ILogger<CatalogItemListPagedEndpoint> 
 
     public override async Task<ListPagedCatalogItemResponse> ExecuteAsync(ListPagedCatalogItemRequest request, CancellationToken ct)
     {
+        throw new Exception("Cannot move further");
+
         await Task.Delay(1000, ct);
 
         var response = new ListPagedCatalogItemResponse(request.CorrelationId());
@@ -43,7 +45,7 @@ public class CatalogItemListPagedEndpoint(ILogger<CatalogItemListPagedEndpoint> 
 
         var items = await itemRepository.ListAsync(pagedSpec, ct);
 
-        logger.LogInformation($"Retrieved {items.Count} items out of {totalItems} total items");
+        logger.LogWarning($"Retrieved {items.Count} items out of {totalItems} total items");
 
         response.CatalogItems.AddRange(items.Select(mapper.Map<CatalogItemDto>));
         foreach (CatalogItemDto item in response.CatalogItems)
