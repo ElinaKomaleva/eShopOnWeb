@@ -14,6 +14,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using NimblePros.Metronome;
 using Azure.Monitor.OpenTelemetry.AspNetCore;
+using System;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -73,7 +74,9 @@ if (app.Environment.IsDevelopment())
     app.UseDeveloperExceptionPage();
 }
 
-app.UseMiddleware<ExceptionMiddleware>();
+// app.UseMiddleware<ExceptionMiddleware>();
+
+throw new Exception("Cannot move further");
 
 app.UseHttpsRedirection();
 
